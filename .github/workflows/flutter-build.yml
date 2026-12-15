@@ -238,6 +238,10 @@ jobs:
         uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
+      - name: Install unzip
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
 
       - name: Install flutter
         id: flutter
