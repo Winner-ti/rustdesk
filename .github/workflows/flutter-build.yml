@@ -6,6 +6,9 @@ on:
       upload-artifact:
         type: boolean
         default: true
+      upload-windows-artifacts:
+        type: boolean
+        default: false
       upload-tag:
         type: string
         default: "nightly"
@@ -176,7 +179,7 @@ jobs:
               platform: ARM64,
             }
     with:
-      upload-artifact: ${{ inputs.upload-artifact }}
+      upload-artifact: ${{ inputs.upload-artifact || inputs.upload-windows-artifacts }}
       target: ${{ matrix.job.target }}
       configuration: Release
       platform: ${{ matrix.job.platform }}
@@ -462,21 +465,21 @@ jobs:
           path: "./rustdesk"
 
       - name: Upload unsigned
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rustdesk-unsigned-windows-${{ matrix.job.arch }}
           path: rustdesk
 
       - name: Sign rustdesk files
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts && env.SIGN_BASE_URL != '-2'
         shell: bash
         run: |
           pip3 install --only-binary=:all: --require-hashes -r .github/requirements/sign-files.txt
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./rustdesk/
 
       - name: Verify Windows Flutter version
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts && env.PUBLISH_UPDATE_METADATA == 'true'
         shell: powershell
         run: |
           $reportedVersion = (& ".\rustdesk\rustdesk.exe" --version | Out-String).Trim()
@@ -488,7 +491,7 @@ jobs:
           }
 
       - name: Verify template payload signatures
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts && env.SIGN_BASE_URL != '-2'
         shell: powershell
         run: |
           Get-ChildItem ./rustdesk -Recurse -File -ErrorAction Stop |
@@ -499,7 +502,7 @@ jobs:
             }
 
       - name: Build template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts && env.SIGN_BASE_URL != '-2'
         shell: bash
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
@@ -520,7 +523,7 @@ jobs:
 
       - name: Build self-extracted executable
         shell: bash
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
@@ -543,7 +546,7 @@ jobs:
         # Builds the MSI for the matrix arch. res/msi (WiX v4 + native CustomActions) carries
         # both x64 and ARM64 platform configs; WcaUtil/DUtil ship arm64 libs. msbuild platform
         # is x64 / ARM64; the produced Package.msi is globbed since its bin/<platform>/ dir varies.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts
         run: |
           pushd ./res/msi
           python preprocess.py --arp -d ../../rustdesk
@@ -572,7 +575,7 @@ jobs:
         # Building the arm64 template on the native arm64 runner makes the ARM
         # package available: the build agents are x64 and cannot run
         # preprocess.py against an ARM exe.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts
         run: |
           git checkout -- res/msi
           cp -r ./rustdesk ./rustdesk-msi-template
@@ -596,7 +599,7 @@ jobs:
           rm -r -fo ./rustdesk-msi-template
 
       - name: Upload unsigned msi template
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' || inputs.upload-windows-artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rustdesk-unsigned-msi-template-${{ matrix.job.arch }}
@@ -608,19 +611,19 @@ jobs:
         run: |
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
 
-      - name: Upload signed Windows Flutter EXE
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
+      - name: Upload unsigned Windows Flutter EXE
+        if: inputs.upload-windows-artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: windows-flutter-${{ matrix.job.arch }}-exe
+          name: windows-flutter-${{ matrix.job.arch }}-exe-unsigned
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
           if-no-files-found: error
 
-      - name: Upload signed Windows Flutter MSI
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
+      - name: Upload unsigned Windows Flutter MSI
+        if: inputs.upload-windows-artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: windows-flutter-${{ matrix.job.arch }}-msi
+          name: windows-flutter-${{ matrix.job.arch }}-msi-unsigned
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
